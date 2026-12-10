@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Simple server-side backup of the SQLite DB + images.
+# Backup Ropa JSON DB + uploaded images.
 # Usage: ./scripts/backup.sh [/path/to/projects/ropa]
 set -euo pipefail
 BASE="${1:-/home/ubuntu/projects/ropa}"
@@ -8,17 +8,15 @@ OUT="$DATA/backups"
 TS="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 
-if [ -f "$DATA/ropa.sqlite" ]; then
-  cp "$DATA/ropa.sqlite" "$OUT/ropa-$TS.sqlite"
-fi
+[ -f "$DATA/ropa-db.json" ] && cp "$DATA/ropa-db.json" "$OUT/ropa-db-$TS.json"
+[ -f "$DATA/ropa.sqlite" ] && cp "$DATA/ropa.sqlite" "$OUT/ropa-$TS.sqlite"
 
-# Keep last 30 DB backups
+ls -1t "$OUT"/ropa-db-*.json 2>/dev/null | tail -n +31 | xargs -r rm -f
 ls -1t "$OUT"/ropa-*.sqlite 2>/dev/null | tail -n +31 | xargs -r rm -f
 
-# Optional daily tar of images (cheap dedupe by date name)
-if [ -d "$DATA/images" ]; then
-  tar -czf "$OUT/images-$TS.tar.gz" -C "$DATA" images
-  ls -1t "$OUT"/images-*.tar.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
+if [ -d "$DATA/uploads" ]; then
+  tar -czf "$OUT/uploads-$TS.tar.gz" -C "$DATA" uploads
+  ls -1t "$OUT"/uploads-*.tar.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
 fi
 
 echo "Backup OK -> $OUT"

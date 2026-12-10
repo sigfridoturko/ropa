@@ -1,0 +1,6 @@
+{
+  "name": "Ropa",
+  "description": "Armario inteligente compartido para organizar prendas, ubicaciones jerárquicas, lavandería, conjuntos y sugerencias con IA para varios usuarios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

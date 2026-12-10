@@ -1,86 +1,68 @@
 # Ropa
 
-App para saber **qué ropa tenés y dónde está** (Casa, Segunda residencia, mochila, valija, cajones). Hecha para usarse en el día a día desde el iPhone/iPad como PWA.
+App para saber **qué ropa tenés y dónde está** (Casa, Segunda residencia, mochila, valija, cajones).
+
+- Web: https://ropa.elchuloflaco.org
+- Repo: https://github.com/sigfridoturko/ropa
+
+## Qué trae (v2)
+
+- Inventario con búsqueda, filtros, favoritos y vista por lugares.
+- Alta de prenda con foto (cámara o galería) **reescalada en cliente** antes de subir.
+- Descripción opcional + **autocompletado con IA (Gemini)** desde texto/foto.
+- Lugares/contendedores jerárquicos (ej. Mochila/Maleta movibles entre Casa y Segunda residencia).
+- Lavadero (marcar usada / limpia / lavar) y conjuntos (outfits).
+- Perfiles (Alex/Paola) y estadísticas.
+- Respaldo: export/import JSON + backup de DB/fotos en servidor.
+
+## Stack
+
+- Frontend: React + Vite + Tailwind
+- Backend: Bun + Express (`server.ts`) con persistencia JSON en `data/ropa-db.json` y fotos en `data/uploads/`
 
 ## Estructura
 
 ```
 ropa/
-  web/        PWA (React + Vite + Tailwind)
-  server/     API + CLI + bot de Telegram (Bun + SQLite)
-  scripts/    utilidades (backup)
-  docs/       planes
-  data/       runtime local (NO se commitea): DB, fotos, backups
+  src/            frontend
+  server/         store (persistencia)
+  server.ts       API + sirve frontend en producción
+  scripts/        backup.sh
+  docker-compose.yml
+  nginx.conf
+  data/           runtime (NO commitear): ropa-db.json, uploads/, backups/
 ```
 
-## Qué hace
-
-- Inventario por lugar (agrupado), con búsqueda y filtro Limpias/Todo.
-- Alta de prenda con **foto desde cámara o desde el dispositivo** (se reescala antes de guardar).
-- Campo de **descripción opcional** para futuro autocompletado con IA.
-- Personas: Alex y Paola.
-- Contenedores movibles: Mochila / Maleta pequeña (se pueden mover entre Casa y Segunda residencia).
-- Detalle: mover, “La usé”, marcar limpia, cambiar estado, borrar.
-- Backup real en servidor: SQLite + imágenes en `data/`.
-- CLI y bot de Telegram que guardan en la misma base que la web.
-
-## Correr en local
+## Correr local
 
 ```bash
-# API
-cd server
 bun install
-bun src/api.ts   # http://localhost:3000
-
-# Web (en otra terminal)
-cd web
-bun install
-bun run dev      # http://localhost:5173
+bun run dev
+# http://localhost:3000
 ```
 
-La web usa `/api`, así que en dev conviene servir web y api detrás del mismo origen (o configurar proxy). En producción nginx rutea `/api` y `/images` al server.
-
-## Deploy (VPS + Cloudflare tunnel)
+## Producción (VPS)
 
 ```bash
-cd web
-bun run build && HOST=local ./deploy/deploy.sh
+# en /home/ubuntu/projects/ropa
+docker compose up -d
 ```
 
-## CLI
+La API sirve el frontend y los uploads. Nginx (contenedor `ropa-web`) hace proxy a `ropa-api:3000`.
 
-```bash
-bun server/src/cli.ts add --note "camisa blanca paola bershka guardada en el segundo cajon" --photo ./foto.jpg
-bun server/src/cli.ts list
-bun server/src/cli.ts move-place --place "Mochila" --to "Segunda residencia"
+## IA (Gemini)
+
+Configurar en `/home/ubuntu/projects/ropa/.env` (no commitear):
+
+```env
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-## Bot Telegram
-
-```bash
-export TELEGRAM_BOT_TOKEN="..."
-export TELEGRAM_ALLOWED_CHAT_IDS="123456789"   # opcional
-bun server/src/telegram.ts
-```
-
-## IA (autocompletar desde descripción)
-
-Endpoint: `POST /api/ai/parse` (usa Google Gemini).
-
-Variables:
-- `GEMINI_API_KEY`
-- `GEMINI_MODEL` (default: `gemini-2.0-flash-lite`)
-
-Modelo recomendado por defecto: **`gemini-2.0-flash-lite`** (bajo costo / rápido, suficiente para extraer campos estructurados desde una descripción corta). Es el “más bajo” razonable para este propósito (JSON simple desde texto). Si tu cuenta tiene disponible una variante lite más nueva/barata (p. ej. `gemini-2.5-flash-lite`), cambiá solo `GEMINI_MODEL` en el `.env`. Revisá pricing/disponibilidad en tu Google AI Studio antes de fijarlo.
+`gemini-3.5-flash-lite` es un modelo flash-lite de bajo costo, adecuado para extracción estructurada de prendas. Podés cambiar `GEMINI_MODEL` por otro flash-lite disponible en tu cuenta.
 
 ## Backup
 
 ```bash
 ./scripts/backup.sh /home/ubuntu/projects/ropa
 ```
-
-## Datos
-
-- `data/` está ignorado por git.
-- Las fotos se guardan en `data/images/` y se sirven por `/images/`.
-- La base es `data/ropa.sqlite`.

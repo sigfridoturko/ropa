@@ -1,34 +1,15 @@
-# Xcode
+node_modules/
 build/
-DerivedData/
-*.xcuserstate
-xcuserdata/
-*.xcscmblueprint
-*.xccheckout
-
-# XcodeGen output
-Ropa.xcodeproj/
-
-# macOS
+dist/
+coverage/
 .DS_Store
+*.log
+.env*
+!.env.example
 
-# Swift
-.swiftpm/
-Package.resolved
-
-# Web
-web/node_modules/
-web/dist/
-web/.vite/
-
-# Server/runtime data
-server/node_modules/
+# Runtime data / secrets
 data/
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
-
-# Env/secrets
 .env
 .env.*
 !.env.example
+dist/

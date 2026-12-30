@@ -7,6 +7,34 @@ import { store, UPLOADS_DIR } from "./server/store.ts";
 const app = express();
 app.use(express.json({ limit: "12mb" }));
 
+// Kick out cached v1 Workbox service workers and their precaches
+app.get("/sw.js", (_req, res) => {
+  const sw = `self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((key) => caches.delete(key)));
+    await self.clients.claim();
+    await self.registration.unregister();
+  })());
+});
+`;
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Service-Worker-Allowed", "/");
+  res.send(sw);
+});
+
+// Never let Safari reuse stale HTML or the service worker script
+app.use((req, res, next) => {
+  if (req.path === "/" || req.path === "/index.html" || req.path === "/sw.js") {
+    res.setHeader("Cache-Control", "no-store");
+  }
+  next();
+});
+
 function getAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
@@ -119,7 +147,79 @@ app.get("/api/garments", (_req, res) => {
   res.json(store.listGarments());
 });
 
-app.post("/api/garments", (req, res) => {
+// Backward compatibility with cached v1 PWA, which submits multipart/form-data
+const MULTIPART_TEXT_FIELDS = new Set([
+  "name",
+  "note",
+  "description",
+  "owner_id",
+  "place_id",
+  "category",
+  "state",
+]);
+const parseGarmentMultipartRaw = express.raw({ type: "multipart/form-data", limit: "20mb" });
+
+function sniffImageMime(bytes: Buffer): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
+    return "image/png";
+  }
+  if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  return null;
+}
+
+const parseGarmentMultipartBody = (req: express.Request, res: express.Response, next: express.NextFunction): void => {
+  if (!req.is("multipart/form-data")) {
+    next();
+    return;
+  }
+  const badRequest = () => res.status(400).json({ error: "No se pudo leer la imagen o el formulario." });
+  parseGarmentMultipartRaw(req, res, (err) => {
+    if (err) {
+      badRequest();
+      return;
+    }
+    void (async () => {
+      try {
+        const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        const contentType = req.headers["content-type"];
+        const request = new Request("http://localhost/api/garments", {
+          method: "POST",
+          headers: { "Content-Type": Array.isArray(contentType) ? contentType[0] : contentType || "multipart/form-data" },
+          body: rawBody as unknown as BodyInit,
+        });
+        const form = await request.formData();
+        const parsed: Record<string, unknown> = {};
+        for (const [key, value] of form.entries()) {
+          if (typeof value === "string") {
+            if (MULTIPART_TEXT_FIELDS.has(key)) parsed[key] = value;
+          } else if (key === "photo" && value.size > 0) {
+            const bytes = Buffer.from(await value.arrayBuffer());
+            const mime = sniffImageMime(bytes);
+            if (!mime) {
+              res.status(400).json({ error: "Formato de imagen no compatible (usá JPG, PNG o WebP)" });
+              return;
+            }
+            parsed.photoDataUrl = `data:${mime};base64,${bytes.toString("base64")}`;
+          }
+        }
+        req.body = parsed;
+        next();
+      } catch {
+        badRequest();
+      }
+    })();
+  });
+};
+
+app.post("/api/garments", parseGarmentMultipartBody, (req, res) => {
   try {
     const garment = store.createGarment(req.body ?? {});
     res.status(201).json(garment);

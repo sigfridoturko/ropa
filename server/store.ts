@@ -638,7 +638,7 @@ class WardrobeStore {
     wears_before_wash?: number;
     photoDataUrl?: string | null;
   }): Garment {
-    const cleanName = input.name.trim();
+    const cleanName = String(input.name ?? "").trim();
     if (!cleanName) throw new Error("El nombre de la prenda es obligatorio");
     const t = now();
     let imagePath: string | null = null;
